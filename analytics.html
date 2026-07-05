@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Analytics - Review Intelligence</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+</head>
+<body>
+<nav class="navbar"><a href="index.html" class="brand">&#x1F50D; Review Intelligence</a><div id="navLinks" class="nav-links"></div><div id="userMenu"></div></nav>
+<div class="container">
+  <h3 style="color:#f0f6fc;margin-bottom:16px;">&#x1F4CA; Sentiment Analytics</h3>
+  <div class="row" id="analyticsStats"></div>
+  <div class="row" style="margin-top:8px;">
+    <div class="col-6"><div class="card"><div class="card-header">&#x1F4C8; Sentiment Distribution</div><div id="sentDist" style="height:260px;"></div></div></div>
+    <div class="col-6"><div class="card"><div class="card-header">&#x1F4CA; Rating vs Sentiment</div><div id="ratingVsSent" style="height:260px;"></div></div></div>
+  </div>
+  <div class="row" style="margin-top:4px;">
+    <div class="col-6"><div class="card"><div class="card-header">&#x1F4CB; Reviews by Category</div><div id="catChart" style="height:250px;"></div></div></div>
+    <div class="col-6"><div class="card"><div class="card-header">&#x1F4C5; Review Trend</div><div id="trendChart" style="height:250px;"></div></div></div>
+  </div>
+  <div class="card"><div class="card-header">&#x1F4CB; All Reviews Feed</div><div id="allReviews" style="max-height:400px;overflow-y:auto;"></div></div>
+</div>
+<div class="footer">E-Commerce Customer Review Intelligence &copy; 2026</div>
+<script src="js/app.js"></script>
+<script src="js/model_data.js"></script>
+<script src="js/model.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const reviews = APP.getReviews();
+  const total = reviews.length;
+  const pos = reviews.filter(r => r.sentiment === 'positive').length;
+  const neu = reviews.filter(r => r.sentiment === 'neutral').length;
+  const neg = reviews.filter(r => r.sentiment === 'negative').length;
+  const avgAll = total ? (reviews.reduce((s, r) => s + r.rating, 0) / total).toFixed(2) : 0;
+  document.getElementById('analyticsStats').innerHTML = `
+    <div class="col-3"><div class="card stat-card" style="border-color:#58a6ff;"><div class="value" style="color:#58a6ff;">${total}</div><div class="label">Total Reviews</div></div></div>
+    <div class="col-3"><div class="card stat-card" style="border-color:#3fb950;"><div class="value" style="color:#3fb950;">${pos}</div><div class="label">Positive (${total ? (pos/total*100).toFixed(1) : 0}%)</div></div></div>
+    <div class="col-3"><div class="card stat-card" style="border-color:#d29922;"><div class="value" style="color:#d29922;">${neu}</div><div class="label">Neutral (${total ? (neu/total*100).toFixed(1) : 0}%)</div></div></div>
+    <div class="col-3"><div class="card stat-card" style="border-color:#f85149;"><div class="value" style="color:#f85149;">${avgAll}</div><div class="label">Avg Rating / 5.0</div></div></div>
+  `;
+  Plotly.newPlot('sentDist', [{
+    labels: ['Positive', 'Neutral', 'Negative'], values: [pos, neu, neg], type: 'pie',
+    marker: {colors: ['#3fb950', '#d29922', '#f85149']},
+    textinfo: 'label+value', textposition: 'outside',
+    hovertemplate: '%{label}: %{value} (%{percent})<extra></extra>'
+  }], {
+    paper_bgcolor: '#161b22', font: {color: '#8b949e'}, margin: {l: 10, r: 30, t: 10, b: 10}, showlegend: false
+  }, {responsive: true, displayModeBar: false});
+  const byRating = {};
+  for (let i = 1; i <= 5; i++) {
+    const subset = reviews.filter(r => r.rating === i);
+    if (subset.length) {
+      const pp = subset.filter(r => r.sentiment === 'positive').length / subset.length * 100;
+      const nn = subset.filter(r => r.sentiment === 'neutral').length / subset.length * 100;
+      const nneg = subset.filter(r => r.sentiment === 'negative').length / subset.length * 100;
+      byRating[i] = { pos: pp.toFixed(1), neu: nn.toFixed(1), neg: nneg.toFixed(1), count: subset.length };
+    } else {
+      byRating[i] = { pos: 0, neu: 0, neg: 0, count: 0 };
+    }
+  }
+  const rLabels = Object.keys(byRating);
+  Plotly.newPlot('ratingVsSent', [
+    {x: rLabels, y: rLabels.map(r => byRating[r].pos), name: 'Positive', type: 'bar', marker: {color: '#3fb950'}},
+    {x: rLabels, y: rLabels.map(r => byRating[r].neu), name: 'Neutral', type: 'bar', marker: {color: '#d29922'}},
+    {x: rLabels, y: rLabels.map(r => byRating[r].neg), name: 'Negative', type: 'bar', marker: {color: '#f85149'}}
+  ], {
+    barmode: 'stack', paper_bgcolor: '#161b22', plot_bgcolor: '#161b22', font: {color: '#8b949e'},
+    xaxis: {gridcolor: '#21262d', title: 'Star Rating'}, yaxis: {gridcolor: '#21262d', title: '% of Reviews'},
+    margin: {l: 40, r: 20, t: 20, b: 40}, legend: {orientation: 'h', y: 1.1}
+  }, {responsive: true, displayModeBar: false});
+  const cats = {};
+  reviews.forEach(r => { cats[r.category] = (cats[r.category] || 0) + 1; });
+  Plotly.newPlot('catChart', [{
+    labels: Object.keys(cats), values: Object.values(cats), type: 'bar',
+    marker: {color: '#58a6ff'}, hovertemplate: '%{x}: %{y} reviews<extra></extra>'
+  }], {
+    paper_bgcolor: '#161b22', plot_bgcolor: '#161b22', font: {color: '#8b949e'},
+    xaxis: {gridcolor: '#21262d', title: 'Category'}, yaxis: {gridcolor: '#21262d', title: 'Reviews'},
+    margin: {l: 40, r: 20, t: 10, b: 60}
+  }, {responsive: true, displayModeBar: false});
+  const byDate = {};
+  reviews.forEach(r => {
+    const d = r.date.slice(0, 10);
+    if (!byDate[d]) byDate[d] = { pos: 0, neu: 0, neg: 0, total: 0 };
+    byDate[d][r.sentiment]++; byDate[d].total++;
+  });
+  const sortedDates = Object.keys(byDate).sort();
+  Plotly.newPlot('trendChart', [
+    {x: sortedDates, y: sortedDates.map(d => byDate[d].pos), name: 'Positive', type: 'scatter', mode: 'lines+markers', line: {color: '#3fb950', shape: 'spline'}, marker: {color: '#3fb950'}},
+    {x: sortedDates, y: sortedDates.map(d => byDate[d].neu), name: 'Neutral', type: 'scatter', mode: 'lines+markers', line: {color: '#d29922', shape: 'spline'}, marker: {color: '#d29922'}},
+    {x: sortedDates, y: sortedDates.map(d => byDate[d].neg), name: 'Negative', type: 'scatter', mode: 'lines+markers', line: {color: '#f85149', shape: 'spline'}, marker: {color: '#f85149'}}
+  ], {
+    paper_bgcolor: '#161b22', plot_bgcolor: '#161b22', font: {color: '#8b949e'},
+    xaxis: {gridcolor: '#21262d', title: 'Date'}, yaxis: {gridcolor: '#21262d', title: 'Reviews'},
+    margin: {l: 40, r: 20, t: 20, b: 40}, legend: {orientation: 'h', y: 1.1}
+  }, {responsive: true, displayModeBar: false});
+  const all = reviews.slice().reverse();
+  document.getElementById('allReviews').innerHTML = all.length === 0
+    ? '<div style="text-align:center;padding:20px;color:#8b949e;">No reviews yet</div>'
+    : all.map(r => `<div class="review-card" style="border-color:${r.sentiment==='positive'?'#3fb950':r.sentiment==='negative'?'#f85149':'#d29922'};"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;"><div><strong style="color:#f0f6fc;">${r.product}</strong> <span class="badge badge-info" style="font-size:0.65rem;">${r.category}</span></div><div style="display:flex;gap:6px;align-items:center;"><span class="stars" style="font-size:0.9rem;">${'&#9733;'.repeat(r.rating)}${'&#9734;'.repeat(5-r.rating)}</span><span class="badge ${r.sentiment==='positive'?'badge-success':r.sentiment==='negative'?'badge-danger':'badge-warning'}">${r.sentiment}</span></div></div><p style="color:#c9d1d9;font-size:0.85rem;margin-top:4px;">${r.text.slice(0, 150)}${r.text.length > 150 ? '...' : ''}</p><div style="color:#484f58;font-size:0.75rem;">by ${r.username} &middot; ${APP.formatDate(r.date)}</div></div>`).join('');
+});
+</script>
+</body>
+</html>
